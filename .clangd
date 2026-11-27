@@ -1,0 +1,10 @@
+FallbackFlags:
+  - -std=c99
+  - -I.
+  - -I./libs
+Format:
+  Style: file
+If:
+  PathMatch: ['sfcgi.h']
+CompileFlags:
+  Add: [-DSFCGI_IMPLEMENTATION]
