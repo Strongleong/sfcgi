@@ -116,7 +116,7 @@ static inline bool sfcgi_is_stream(const SFCGI_Header *const record) {
   return record->type >= SFCGI_TYPE_PARAMS && record->type <= SFCGI_TYPE_DATA;
 }
 
-SFCGI_DEF SFCGI_Header sfcgi_header_decode(const uint8_t *data);
+SFCGI_DEF SFCGI_Header sfcgi_header_decode(const uint8_t data[8]);
 SFCGI_DEF void         sfcgi_header_encode(const SFCGI_Header *const header, uint8_t *data);
 SFCGI_DEF bool         sfcgi_is_header_correct(const SFCGI_Header *const header);
 SFCGI_DEF SFCGI_Record sfcgi_record_decode(const uint8_t *const data, size_t data_len);
