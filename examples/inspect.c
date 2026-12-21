@@ -13,7 +13,7 @@
 
 // ---
 
-#define LOGCIE_MODULE "SFCGI"
+#define LOGCIE_MODULE "INSPT"
 #define LOGCIE_IMPLEMENTATION
 #define LOGCIE_DEFAULT_SINK_FORMAT "$([$M:$c$L$r]$)$<13 $m"
 #include <logcie.h>
@@ -118,13 +118,28 @@ static void inspect_header(SFCGI_Header *header) {
   );
 }
 
+static Logcie_Sink sink = {
+  .filter    = {logcie_filter_level_min_fn, (void *)LOGCIE_LEVEL_INFO},
+  .formatter = {logcie_token_formatter, "$([$M:$c$L$r]$)$<13 $m"},
+  .writer    = {logcie_file_writer, logcie_file_flush, NULL}
+};
+
+void setup_logcie(void) {
+  sink.writer.data = stdout;
+  logcie_remove_all_sinks();
+  logcie_add_sink(&sink);
+}
+
 int main(int argc, char **argv) {
+  setup_logcie();
+
   OptlyCommand cmd = {
     .name        = NULL,
     .description = "FastCGI header inspector",
     .flags       = optly_flags(
       optly_flag_uint16("port", 'p', "Listening port", .value.as_uint16 = DEFAULT_PORT),
-      optly_flag_string("bind", 'b', "IPv4 bind address", .value.as_string = DEFAULT_BIND)
+      optly_flag_string("bind", 'b', "IPv4 bind address", .value.as_string = DEFAULT_BIND),
+      optly_flag_enum("log-level", .shortname = 'l', .description = "Minimum log level", optly_enum_values("info", "trace", "debug", "verbose", "info", "warn", "error", "fatal"))
     )
   };
 
@@ -132,6 +147,16 @@ int main(int argc, char **argv) {
 
   uint16_t    port    = optly_flag_value_uint16(&cmd, "port");
   const char *bind_ip = optly_flag_value_string(&cmd, "bind");
+
+  Logcie_LogLevel level = LOGCIE_LEVEL_INFO;
+
+  for (size_t i = 0; i < sizeof(logcie_level_label) / sizeof(*logcie_level_label); i++) {
+    if (strncmp(logcie_level_label[i], optly_flag_value_enum(&cmd, "log-level"), 8) == 0) {
+      level = (Logcie_LogLevel)i;
+    }
+  }
+
+  sink.filter.data = (void *)level;
 
   if (port == 0) {
     LOGCIE_FATAL("Port cannot be zero");
@@ -180,7 +205,8 @@ int main(int argc, char **argv) {
         data[7]
       );
 
-      SFCGI_Header header = sfcgi_header_decode(data);
+      SFCGI_Header header = {0};
+      sfcgi_header_decode(data, sizeof(data), &header);
 
       if (!sfcgi_is_header_correct(&header)) {
         LOGCIE_WARN("Header is not correct");
@@ -190,7 +216,7 @@ int main(int argc, char **argv) {
 
       if (header.type == SFCGI_TYPE_BEGIN_REQUEST) {
         uint8_t encoded[8];
-        sfcgi_header_encode(&header, encoded);
+        sfcgi_header_encode(&header, encoded, sizeof(encoded));
 
         LOGCIE_DEBUG(
           "Respon: %02X %02X %02X %02X %02X %02X %02X %02X",
