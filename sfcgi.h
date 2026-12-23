@@ -312,7 +312,7 @@ SFCGI_DEF SFCGI_Record sfcgi_stderr(uint16_t request_id, const void *data, uint1
 }
 
 SFCGI_DEF SFCGI_Record sfcgi_unknown_type(uint8_t type) {
-  SFCGI_LOG(TRACE, "%s(%u)", __func__, (unsigned)type);
+  SFCGI_LOG(TRACE, "%s(%u)", __func__, type);
 
   SFCGI_Record record           = sfcgi_make_record(SFCGI_TYPE_UNKNOWN_TYPE, 0, SFCGI_UNKNOWN_TYPE_SIZE);
   record.body.unknown_type.type = type;

@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      source:
+        type: string
+    outputs:
+      source:
+        value: ${{ inputs.source }}
+      commit:
+        value: ${{ jobs.prepare.outputs.commit }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ inputs.tag || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.ref.outputs.commit }}
+      skip: ${{ steps.ref.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          fetch-depth: 0
+
+      - id: ref
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          commit=$(git rev-parse HEAD)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          if [[ -n "$TAG" ]]; then
+            [[ "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+            [[ "$(git rev-parse "refs/tags/$TAG^{commit}")" == "$commit" ]]
+          elif [[ "$GITHUB_EVENT_NAME" == push ]] && git tag --points-at HEAD | grep -Ex 'v[0-9]+[.][0-9]+[.][0-9]+'; then
+            echo "CD runs CI for this tag"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  tests:
+    needs: prepare
+    if: needs.prepare.outputs.skip != 'true'
+    name: tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+
+      - name: Build Strum
+        run: |
+          git clone --depth 1 --branch v1.4.0 https://github.com/Strongleong/Strum strum
+          cd strum
+          cc build.c -o build
+          ./build -c cc
+          echo "$PWD/out" >> "$GITHUB_PATH"
+
+      - name: Build and test
+        run: |
+          cc build.c -o build
+          ./build && ./build test

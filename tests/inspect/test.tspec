@@ -1,0 +1,11 @@
+:version 2
+
+:test inspector_help
+:command run
+:blob executable 17
+../../out/inspect
+:blob args 6
+--help
+:text stderr_contains 24
+FastCGI header inspector
+:int return 0
