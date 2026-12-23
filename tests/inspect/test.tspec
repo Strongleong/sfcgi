@@ -7,5 +7,5 @@
 :blob args 6
 --help
 :text stderr_contains 24
-FastCGI header inspector
+FastCGI record inspector
 :int return 0
