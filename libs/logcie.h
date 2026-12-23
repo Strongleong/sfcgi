@@ -1,5 +1,5 @@
 /*
- * Logcie v3.3.0 - Logging Library (Single Header)
+ * Logcie v3.3.1 - Logging Library (Single Header)
  *
  * Description:
  *   Logcie is a lightweight, modular, single-header logging library written in C.
@@ -377,7 +377,7 @@
 // Versioning macros
 #define LOGCIE_VERSION_MAJOR         3
 #define LOGCIE_VERSION_MINOR         3
-#define LOGCIE_VERSION_RELEASE       0
+#define LOGCIE_VERSION_RELEASE       1
 #define LOGCIE_VERSION_NUMBER        (LOGCIE_VERSION_MAJOR * 100 * 100 + LOGCIE_VERSION_MINOR * 100 + LOGCIE_VERSION_RELEASE)
 #define LOGCIE_VERSION_FULL          LOGCIE_VERSION_MAJOR.LOGCIE_VERSION_MINOR.LOGCIE_VERSION_RELEASE
 #define LOGCIE_QUOTE(str)            #str
@@ -739,9 +739,13 @@ struct Logcie_Log {
 // short-circuit the way C does, so a compiler without __has_attribute -- MSVC
 // -- still has to make sense of the tokens on the right of the &&, and warns
 // about them.
-#ifdef __has_attribute
+#ifdef __MINGW_PRINTF_FORMAT
+#define LOGCIE_INTERNAL_PRINTF_TYPE_CHECK(a, b) __attribute__((__format__(__MINGW_PRINTF_FORMAT, a, b)))
+#elif defined(__has_attribute)
 #if __has_attribute(__format__)
 #define LOGCIE_INTERNAL_PRINTF_TYPE_CHECK(a, b) __attribute__((__format__(__printf__, a, b)))
+#else
+#define LOGCIE_INTERNAL_PRINTF_TYPE_CHECK(a, b)
 #endif
 #else
 #define LOGCIE_INTERNAL_PRINTF_TYPE_CHECK(a, b)
@@ -1067,30 +1071,58 @@ typedef uint8_t(Logcie_FilterCustomPredicateFn)(Logcie_Log *log);
 #ifdef __cplusplus
 #define logcie_filter_and(a, b)                                      \
   Logcie_Filter {                                                    \
-    .filter = [](const void *data, Logcie_Log *log) -> uint8_t {     \
+    [](const void *data, Logcie_Log *log) -> uint8_t {               \
       (void)data;                                                    \
       return (a).filter((a).data, log) && (b).filter((b).data, log); \
     },                                                               \
-    .data = NULL,                                                    \
+      nullptr                                                        \
   }
 
 #define logcie_filter_or(a, b)                                       \
   Logcie_Filter {                                                    \
-    .filter = [](const void *data, Logcie_Log *log) -> uint8_t {     \
+    [](const void *data, Logcie_Log *log) -> uint8_t {               \
       (void)data;                                                    \
       return (a).filter((a).data, log) || (b).filter((b).data, log); \
     },                                                               \
-    .data = NULL,                                                    \
+      nullptr,                                                       \
   }
-#define logcie_filter_not(f)                                     \
-  Logcie_Filter {                                                \
-    .filter = [](const void *data, Logcie_Log *log) -> uint8_t { \
-      (void)data;                                                \
-      return (uint8_t)!(f).filter((f).data, log);                \
-    },                                                           \
-    .data = NULL,                                                \
+
+#define logcie_filter_not(f)                           \
+  Logcie_Filter {                                      \
+    [](const void *data, Logcie_Log *log) -> uint8_t { \
+      (void)data;                                      \
+      return (uint8_t)!(f).filter((f).data, log);      \
+    },                                                 \
+      nullptr                                          \
   }
+
+#define logcie_filter_level_min(level)                                                        \
+  Logcie_Filter {                                                                             \
+    logcie_filter_level_min_fn, reinterpret_cast<const void *>(static_cast<uintptr_t>(level)) \
+  }
+
+#define logcie_filter_level_max(level)                                                        \
+  Logcie_Filter {                                                                             \
+    logcie_filter_level_max_fn, reinterpret_cast<const void *>(static_cast<uintptr_t>(level)) \
+  }
+
+#define logcie_filter_module_eq(module)  \
+  Logcie_Filter {                        \
+    logcie_filter_module_eq_fn, (module) \
+  }
+
+#define logcie_filter_module_prefix_eq(prefix)  \
+  Logcie_Filter {                               \
+    logcie_filter_module_prefix_eq_fn, (prefix) \
+  }
+
+#define logcie_filter_message_contains(substr)  \
+  Logcie_Filter {                               \
+    logcie_filter_message_contains_fn, (substr) \
+  }
+
 #else  // __cplusplus
+
 #define logcie_filter_and(a, b)                         \
   ((Logcie_Filter){                                     \
     .filter = logcie_filter_and_fn,                     \
@@ -1108,7 +1140,6 @@ typedef uint8_t(Logcie_FilterCustomPredicateFn)(Logcie_Log *log);
     .filter = logcie_filter_not_fn, \
     .data   = &(f)                  \
   })
-#endif  // __cplusplus
 
 #define logcie_filter_level_min(level)    \
   ((Logcie_Filter){                       \
@@ -1139,6 +1170,7 @@ typedef uint8_t(Logcie_FilterCustomPredicateFn)(Logcie_Log *log);
     .filter = logcie_filter_message_contains_fn, \
     .data   = (substr)                           \
   })
+#endif  // __cplusplus
 
 /**
  * @brief Allows customization of log level colors. Must be array of size Count_LOGCIE_LEVEL.
@@ -1291,7 +1323,7 @@ static inline unsigned long long logcie_current_thread_id(void) {
 static void logcie_localtime(const time_t *t, struct tm *out) {
   memset(out, 0, sizeof(*out));
 
-#if defined(_MSC_VER)
+#if defined(_WIN32)
   localtime_s(out, t);
 #elif defined(_POSIX_C_SOURCE) || defined(_DEFAULT_SOURCE) || defined(_GNU_SOURCE) || defined(_BSD_SOURCE)
   localtime_r(t, out);
@@ -1307,7 +1339,7 @@ static void logcie_localtime(const time_t *t, struct tm *out) {
 static void logcie_gmtime(const time_t *t, struct tm *out) {
   memset(out, 0, sizeof(*out));
 
-#if defined(_MSC_VER)
+#if defined(_WIN32)
   gmtime_s(out, t);
 #elif defined(_POSIX_C_SOURCE) || defined(_DEFAULT_SOURCE) || defined(_GNU_SOURCE) || defined(_BSD_SOURCE)
   gmtime_r(t, out);
@@ -1745,7 +1777,7 @@ static size_t logcie_render_tokens(char *buf, size_t cap, const char *fmt, const
       break;
     }
 
-    const char   token          = *fmt;
+    const char   token         = *fmt;
     const size_t emited_before = needed;
 
     switch (token) {
